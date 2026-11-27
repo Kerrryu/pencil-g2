@@ -1,0 +1,25 @@
+{
+  "package_id": "com.pencilg2.app",
+  "edition": "202601",
+  "name": "Pencil",
+  "version": "0.1.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Pencil sends your spoken time to its backend, which checks your calendar and sends the invite.",
+      "whitelist": [
+        "http://localhost:8787"
+      ]
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Pencil listens only after you tap, for one short phrase such as 'Thursday at three'."
+    }
+  ],
+  "supported_languages": [
+    "en"
+  ]
+}

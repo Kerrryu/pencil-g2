@@ -1,0 +1,36 @@
+{
+  "name": "pencil-g2",
+  "version": "0.1.0",
+  "description": "Pencil: face-to-face scheduling for Even Realities G2. Say a time, see if you are free, tap once to send the invite.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "server": "tsx server/index.ts",
+    "web": "vite",
+    "sim": "evenhub-simulator http://localhost:5173",
+    "build": "vite build",
+    "pack": "vite build && evenhub pack app.json dist -o pencil.ehpk",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16",
+    "chrono-node": "^2.10.3",
+    "luxon": "^3.7.2"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "0.2.0",
+    "@evenrealities/evenhub-simulator": "0.9.5",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
