@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Pencil</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Pencil</h1>
+        <span id="status" class="pill">Starting</span>
+      </header>
+      <p class="lede">Someone suggests a time. Tap, repeat it, and see if you are free. One more tap sends the invite.</p>
+
+      <section aria-labelledby="lens-h">
+        <h2 id="lens-h">On your glasses</h2>
+        <pre id="lens" class="lens" aria-live="polite"></pre>
+        <div class="row" id="remote">
+          <button type="button" data-input="up" aria-label="Swipe up">Up</button>
+          <button type="button" data-input="tap" class="primary">Tap</button>
+          <button type="button" data-input="down" aria-label="Swipe down">Down</button>
+        </div>
+        <p class="hint" id="mode-hint"></p>
+      </section>
+
+      <section aria-labelledby="cal-h">
+        <h2 id="cal-h">Calendar</h2>
+        <div id="cal"></div>
+      </section>
+
+      <section aria-labelledby="type-h">
+        <h2 id="type-h">Type a time instead</h2>
+        <form id="type-form" class="row">
+          <input id="type-text" type="text" placeholder="Thursday at 3" autocomplete="off" aria-label="Day and time" />
+          <button type="submit">Check</button>
+        </form>
+        <p class="hint">For a noisy room, or when speech is not set up.</p>
+      </section>
+
+      <section aria-labelledby="guest-h">
+        <h2 id="guest-h">Guests</h2>
+        <p class="hint">The selected guest gets the invite. Say a first name ("Thursday at three with Alex") to pick someone else.</p>
+        <ul id="guests" class="guests"></ul>
+        <form id="guest-form" class="stack">
+          <div class="row">
+            <input id="guest-name" type="text" placeholder="Name" autocomplete="off" required aria-label="Guest name" />
+            <input id="guest-email" type="email" placeholder="Email" autocomplete="off" required aria-label="Guest email" />
+          </div>
+          <button type="submit">Add guest</button>
+        </form>
+        <label class="stack" for="host-name">
+          <span>Your name (used in the invite title)</span>
+          <input id="host-name" type="text" autocomplete="off" placeholder="Optional" />
+        </label>
+      </section>
+
+      <section aria-labelledby="log-h">
+        <h2 id="log-h">Activity</h2>
+        <ol id="log" class="log"></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
