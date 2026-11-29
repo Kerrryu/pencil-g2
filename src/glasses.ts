@@ -7,6 +7,9 @@
  */
 import {
   CreateStartUpPageContainer,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
+  ImageRawDataUpdateResult,
   OsEventTypeList,
   RebuildPageContainer,
   StartUpPageCreateResult,
@@ -17,12 +20,14 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
 import { SAMPLE_RATE } from './audio.ts';
+import { MAX_ROWS, type Screen } from './lens.ts';
+import { STRIP_HALF, STRIP_HEIGHT, stripImages } from './strip.ts';
 
 export type Input = 'tap' | 'double' | 'up' | 'down' | 'background';
 
 export interface Glasses {
   readonly kind: 'even' | 'preview';
-  show(text: string): Promise<void>;
+  show(screen: Screen): Promise<void>;
   onInput(cb: (input: Input) => void): void;
   onAudio(cb: (pcm: Uint8Array) => void): void;
   /** Opens or closes the microphone. Resolves false if it could not be opened. */
@@ -33,7 +38,52 @@ export interface Glasses {
   setItem(key: string, value: string): Promise<void>;
 }
 
-const CONTAINER = { containerID: 1, containerName: 'main' };
+/**
+ * The lens layout. Every screen uses the same containers, so moving between
+ * screens only changes text and brightness and never rebuilds the page.
+ * Brightness runs from 0 (dimmest) to 4.
+ */
+const LEFT = 16;
+const BRIGHT = 4;
+const DIM = 2;
+interface Zone {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const HEAD: Zone = { id: 1, name: 'head', x: LEFT, y: 6, w: 392, h: 36 };
+// The tag also receives taps and swipes. The container that captures input
+// must be an ordinary one whose text fits, or swipes scroll it instead of
+// being reported; the tag is the least noticeable place for that.
+const TAG: Zone = { id: 2, name: 'tag', x: 416, y: 6, w: 152, h: 36 };
+const DETAIL: Zone = { id: 3, name: 'detail', x: LEFT, y: 42, w: 552, h: 34 };
+const ROWS: Zone[] = [0, 1, 2].map((i) => ({ id: 4 + i, name: `row${i + 1}`, x: LEFT, y: 124 + i * 32, w: 552, h: 32 }));
+const FOOT: Zone = { id: 7, name: 'foot', x: LEFT, y: 246, w: 552, h: 36 };
+/** A two-pixel-high bordered box: the line above the foot. */
+const RULE: Zone = { id: 8, name: 'rule', x: LEFT, y: 236, w: 544, h: 2 };
+const STRIP_Y = 76;
+const STRIPS: Zone[] = [0, 1].map((i) => ({ id: 9 + i, name: `strip${i + 1}`, x: LEFT + i * STRIP_HALF, y: STRIP_Y, w: STRIP_HALF, h: STRIP_HEIGHT }));
+
+interface Cell {
+  zone: Zone;
+  content: string;
+  textColor: number;
+}
+
+/** A zone is never sent empty: one space keeps hosts from ignoring the update. */
+function cells(s: Screen): Cell[] {
+  const cell = (zone: Zone, content: string, textColor: number): Cell => ({ zone, content: content || ' ', textColor });
+  return [
+    cell(HEAD, s.head, BRIGHT),
+    cell(TAG, s.tag, 1),
+    cell(DETAIL, s.detail, DIM),
+    ...ROWS.slice(0, MAX_ROWS).map((zone, i) => cell(zone, s.rows[i]?.text ?? '', s.rows[i]?.on ? BRIGHT : DIM)),
+    cell(FOOT, s.foot, 3),
+  ];
+}
 
 /** A host call that never answers must not freeze the app. */
 function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -45,7 +95,10 @@ class EvenGlasses implements Glasses {
   private inputCb: (i: Input) => void = () => {};
   private audioCb: (pcm: Uint8Array) => void = () => {};
   private created = false;
-  private last = '';
+  private last: Cell[] = [];
+  /** The strip now on the lens: its description, and the bytes of each half. */
+  private stripKey = 'null';
+  private lastStrip: string[] = [];
   private lastTapAt = 0;
   /** Lens writes are serialised: the link to the glasses handles one at a time. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -88,41 +141,87 @@ class EvenGlasses implements Glasses {
     }
   }
 
-  /** One full-screen text container. It is also the one that receives taps and swipes. */
-  private page(content: string) {
-    return {
-      containerTotalNum: 1,
-      textObject: [
+  private page(all: Cell[]) {
+    const box = (z: Zone) => ({ containerID: z.id, containerName: z.name, xPosition: z.x, yPosition: z.y, width: z.w, height: z.h });
+    const textObject = all.map(
+      (c) =>
         new TextContainerProperty({
-          ...CONTAINER,
-          // Inset from the display edges, where text is hardest to read.
-          xPosition: 28,
-          yPosition: 24,
-          width: 520,
-          height: 240,
-          paddingLength: 4,
-          content,
-          isEventCapture: 1,
+          ...box(c.zone),
+          paddingLength: 0,
+          content: c.content,
+          textColor: c.textColor,
+          isEventCapture: c.zone === TAG ? 1 : 0,
         }),
-      ],
-    };
+    );
+    textObject.push(
+      new TextContainerProperty({ ...box(RULE), paddingLength: 0, content: '', borderWidth: 1, borderColor: 5, borderRadius: 0, isEventCapture: 0 }),
+    );
+    const imageObject = STRIPS.map((z) => new ImageContainerProperty(box(z)));
+    return { containerTotalNum: textObject.length + imageObject.length, textObject, imageObject };
   }
 
-  show(text: string): Promise<void> {
-    const run = async () => {
-      if (text === this.last) return;
-      if (!this.created) {
-        const r = await this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(this.page(text)));
-        // After a page reload the startup page already exists; rebuild it instead.
-        if (r !== StartUpPageCreateResult.success) await this.bridge.rebuildPageContainer(new RebuildPageContainer(this.page(text)));
-        this.created = true;
-      } else {
-        // In-place text update: no flicker, unlike a rebuild.
-        const ok = await this.bridge.textContainerUpgrade(new TextContainerUpgrade({ ...CONTAINER, content: text }));
-        if (!ok) await this.bridge.rebuildPageContainer(new RebuildPageContainer(this.page(text)));
+  private async build(all: Cell[]): Promise<void> {
+    if (!this.created) {
+      const r = await this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(this.page(all)));
+      // After a page reload the startup page already exists; rebuild it instead.
+      if (r !== StartUpPageCreateResult.success) await this.bridge.rebuildPageContainer(new RebuildPageContainer(this.page(all)));
+      this.created = true;
+    } else {
+      await this.bridge.rebuildPageContainer(new RebuildPageContainer(this.page(all)));
+    }
+    this.last = all;
+    // A fresh page has empty images, which is what no strip looks like.
+    this.stripKey = 'null';
+    this.lastStrip = [];
+  }
+
+  private async paint(screen: Screen): Promise<void> {
+    const all = cells(screen);
+    if (!this.created) {
+      await this.build(all);
+    } else {
+      // Only the zones that changed are sent, in place: no flicker, unlike a rebuild.
+      for (let i = 0; i < all.length; i++) {
+        const c = all[i];
+        const was = this.last[i];
+        if (was && was.content === c.content && was.textColor === c.textColor) continue;
+        const ok = await this.bridge.textContainerUpgrade(
+          new TextContainerUpgrade({ containerID: c.zone.id, containerName: c.zone.name, content: c.content, textColor: c.textColor }),
+        );
+        if (!ok) {
+          await this.build(all);
+          break;
+        }
       }
-      this.last = text;
-    };
+      this.last = all;
+    }
+    await this.paintStrip(screen);
+  }
+
+  /** The day strip is a picture. It is sent after the text, and only the halves that changed. */
+  private async paintStrip(screen: Screen): Promise<void> {
+    const key = JSON.stringify(screen.strip);
+    if (key === this.stripKey) return;
+    try {
+      const images = await stripImages(screen.strip);
+      let all = true;
+      for (let i = 0; i < STRIPS.length; i++) {
+        const print = images[i].join(',');
+        if (this.lastStrip[i] === print) continue;
+        const r = await this.bridge.updateImageRawData(
+          new ImageRawDataUpdate({ containerID: STRIPS[i].id, containerName: STRIPS[i].name, imageData: Array.from(images[i]) }),
+        );
+        if (ImageRawDataUpdateResult.isSuccess(ImageRawDataUpdateResult.normalize(r))) this.lastStrip[i] = print;
+        else all = false;
+      }
+      if (all) this.stripKey = key;
+    } catch {
+      /* the strip is an extra; the text zones already carry the answer */
+    }
+  }
+
+  show(screen: Screen): Promise<void> {
+    const run = () => this.paint(screen);
     const next = this.queue.then(run, run);
     this.queue = next.catch(() => undefined);
     return next;
@@ -142,7 +241,9 @@ class EvenGlasses implements Glasses {
     await within(this.bridge.shutDownPageContainer(1), 3000, false);
     // If the wearer confirms, the lens page is gone. Start from scratch on the next update.
     this.created = false;
-    this.last = '';
+    this.last = [];
+    this.stripKey = 'null';
+    this.lastStrip = [];
   }
   async getItem(key: string): Promise<string | null> {
     // The app's storage survives longer than the web view's; the browser copy is the fallback.

@@ -16,6 +16,14 @@ export interface SlotOption {
   requested?: boolean;
 }
 
+/** The working hours of one day, with what is already on the calendar. */
+export interface DayOutline {
+  /** ISO instants of the start and end of working hours that day. */
+  start: string;
+  end: string;
+  busy: Array<{ start: string; end: string }>;
+}
+
 export type ErrorCode =
   | 'not_connected'
   | 'unauthorized'
@@ -59,6 +67,10 @@ export interface AskOk {
   status: 'free' | 'busy' | 'day';
   /** What we understood, e.g. "THU DEC 3  3:00 PM" or "THU DEC 3". */
   requestedLabel: string;
+  /** ISO instant of the time that was asked for (for a day-only request, a time on that day). */
+  requestedStart: string;
+  /** The asked-for day, so the lens can draw where the gaps are. */
+  day?: DayOutline;
   /** Present when busy, e.g. "Supplier call until 4:00 PM". */
   conflict?: string;
   durationMin: number;

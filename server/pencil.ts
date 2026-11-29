@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { DateTime, IANAZone } from 'luxon';
-import type { AskResponse, BookRequest, BookResponse, Contact } from '../shared/types.ts';
+import type { AskResponse, BookRequest, BookResponse, Contact, DayOutline } from '../shared/types.ts';
 import type { Calendar } from './calendar.ts';
 import { parseUtterance } from './parse.ts';
 import {
@@ -58,6 +58,21 @@ async function conflictLine(cal: Calendar, busy: Interval[], start: DateTime, en
   return until.hasSame(start, 'day') ? `${what} until ${formatTime(until)}` : `${what} all day`;
 }
 
+/** Working hours of the asked-for day and the busy blocks inside them. */
+function dayOutline(busy: Interval[], day: DateTime, hours: WorkHours): DayOutline {
+  const from = day.startOf('day').set({ hour: hours.startHour });
+  const to = day.startOf('day').set({ hour: hours.endHour });
+  const a = from.toMillis();
+  const b = to.toMillis();
+  return {
+    start: from.toUTC().toISO()!,
+    end: to.toUTC().toISO()!,
+    busy: busy
+      .filter((i) => i.end > a && i.start < b)
+      .map((i) => ({ start: new Date(Math.max(i.start, a)).toISOString(), end: new Date(Math.min(i.end, b)).toISOString() })),
+  };
+}
+
 export interface AskInput {
   text: string;
   tz: string;
@@ -77,7 +92,15 @@ export async function ask(cal: Calendar, input: AskInput, now: Date, hours: Work
   const { start, durationMin, guest } = parsed;
   const from = start.startOf('day');
   const busy = await cal.busy(from, from.plus({ days: LOOKAHEAD_DAYS }));
-  const base = { ok: true as const, transcript, durationMin, guest, demo: cal.demo };
+  const base = {
+    ok: true as const,
+    transcript,
+    durationMin,
+    guest,
+    demo: cal.demo,
+    requestedStart: start.toUTC().toISO()!,
+    day: dayOutline(busy, start, hours),
+  };
 
   if (parsed.kind === 'day') {
     let options = openingsOnDay(busy, start, start.hour, durationMin, hours, nowLocal);

@@ -10,6 +10,20 @@ const NOW = DateTime.fromObject({ year: 2026, month: 12, day: 2, hour: 10, minut
 const sam = { name: 'Sam Lee', email: 'sam@example.com' };
 const input = (text: string) => ({ text, tz: TZ, contacts: [sam], defaultGuest: sam });
 
+describe('the day outline sent with an answer', () => {
+  it('covers working hours of the asked-for day and lists what is busy', async () => {
+    const tz = 'America/New_York';
+    const now = DateTime.fromObject({ year: 2026, month: 12, day: 2, hour: 10 }, { zone: tz }).toJSDate();
+    const r = await ask(new DemoCalendar(tz), { text: 'Thursday at 3', tz, contacts: [], defaultGuest: null }, now, DEFAULT_HOURS);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.requestedStart).toBe('2026-12-03T20:00:00.000Z');
+    expect(r.day?.start).toBe('2026-12-03T14:00:00.000Z'); // 9 AM
+    expect(r.day?.end).toBe('2026-12-03T23:00:00.000Z'); // 6 PM
+    expect(r.day?.busy).toContainEqual({ start: '2026-12-03T20:00:00.000Z', end: '2026-12-03T21:00:00.000Z' }); // Supplier call
+    for (const b of r.day?.busy ?? []) expect(b.start >= r.day!.start && b.end <= r.day!.end).toBe(true);
+  });
+});
+
 describe('ask', () => {
   it('reports a conflict with its title and end, and offers alternatives', async () => {
     const r = await ask(new DemoCalendar(TZ), input('Thursday at three'), NOW, DEFAULT_HOURS);

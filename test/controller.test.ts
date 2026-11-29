@@ -6,6 +6,7 @@ import { DEFAULT_HOURS } from '../server/slots.ts';
 import type { ApiError, SessionInfo } from '../shared/types.ts';
 import { CONFIRM_SECONDS, Controller, type Backend, type Settings } from '../src/controller.ts';
 import type { Glasses, Input } from '../src/glasses.ts';
+import { screenLines, type Screen } from '../src/lens.ts';
 
 const TZ = 'America/New_York';
 const NOW = DateTime.fromObject({ year: 2026, month: 12, day: 2, hour: 10, minute: 15 }, { zone: TZ }).toJSDate();
@@ -20,7 +21,10 @@ class FakeGlasses implements Glasses {
   exits = 0;
   private inputCb: (i: Input) => void = () => {};
   private audioCb: (pcm: Uint8Array) => void = () => {};
-  async show(text: string) {
+  last: Screen | null = null;
+  async show(screen: Screen) {
+    this.last = screen;
+    const text = screenLines(screen).join('\n');
     if (this.screens.at(-1) !== text) this.screens.push(text);
   }
   onInput(cb: (i: Input) => void) {
@@ -119,32 +123,36 @@ describe('the main loop', () => {
     expect(glasses.micOpen).toBe(false);
     expect(state.asks).toEqual([{ audio: true, text: undefined }]);
     expect(glasses.screen.split('\n')).toEqual([
-      'BUSY  TOMORROW  3:00 PM',
+      'BUSY  Tomorrow, 3:00 PM',
       'Supplier call until 4:00 PM',
-      '> TOMORROW  4:00 PM',
-      '  TOMORROW  2:30 PM',
-      '  FRI DEC 4  3:00 PM',
+      '> 4:00 PM   1 hr later',
+      '  2:30 PM   30 min earlier',
+      '  Fri 3:00 PM   next day',
       'Tap: invite Sam, 30 min',
     ]);
+    // The day strip marks the asked-for time and the choice under the cursor.
+    expect(glasses.last?.strip?.asked).not.toBeNull();
+    expect(glasses.last?.strip?.pick).not.toBeNull();
 
     await glasses.do('down');
-    expect(glasses.screen).toContain('> TOMORROW  2:30 PM');
+    expect(glasses.screen).toContain('> 2:30 PM');
     await glasses.do('down');
     await glasses.do('down'); // stops at the last item
-    expect(glasses.screen).toContain('> FRI DEC 4  3:00 PM');
+    expect(glasses.screen).toContain('> Fri 3:00 PM');
+    expect(glasses.last?.strip?.pick, 'a choice on another day is not on this strip').toBeNull();
     await glasses.do('up');
-    expect(glasses.screen).toContain('> TOMORROW  2:30 PM');
+    expect(glasses.screen).toContain('> 2:30 PM');
 
     await glasses.do('tap');
-    expect(glasses.screen).toContain(`SENDING INVITE IN ${CONFIRM_SECONDS}`);
-    expect(glasses.screen).toContain('TOMORROW  2:30 PM, 30 min');
+    expect(glasses.screen).toContain(`SENDING IN ${CONFIRM_SECONDS}`);
+    expect(glasses.screen).toContain('Tomorrow, 2:30 PM   30 min');
     expect(state.books).toBe(0); // nothing is written during the countdown
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(glasses.screen).toContain('SENDING INVITE IN 2');
+    expect(glasses.screen).toContain('SENDING IN 2');
     await vi.advanceTimersByTimeAsync(2000);
     expect(state.books).toBe(1);
-    expect(glasses.screen.split('\n').slice(0, 3)).toEqual(['BOOKED  (sample, no email)', 'Sam Lee', 'TOMORROW  2:30 PM, 30 min']);
+    expect(glasses.screen.split('\n').slice(0, 4)).toEqual(['BOOKED', 'Sample calendar: no email was sent.', 'Sam Lee', 'Tomorrow, 2:30 PM   30 min']);
 
     await glasses.do('tap');
     expect(c.current.kind).toBe('idle');
@@ -160,7 +168,7 @@ describe('the main loop', () => {
     await glasses.do('tap');
     // Back on the list of times, so a different one can be picked straight away.
     expect(c.current.kind).toBe('result');
-    expect(glasses.screen).toContain('> TOMORROW  4:00 PM');
+    expect(glasses.screen).toContain('> 4:00 PM');
     await vi.advanceTimersByTimeAsync(10_000);
     expect(state.books).toBe(0);
     expect(log).toContain('Cancelled before sending.');
@@ -168,7 +176,7 @@ describe('the main loop', () => {
     await glasses.do('tap');
     await vi.advanceTimersByTimeAsync(CONFIRM_SECONDS * 1000);
     expect(state.books).toBe(1);
-    expect(glasses.screen).toContain('TOMORROW  2:30 PM, 30 min');
+    expect(glasses.screen).toContain('Tomorrow, 2:30 PM   30 min');
   });
 
   it('a second tap ends listening early', async () => {
@@ -185,7 +193,7 @@ describe('the main loop', () => {
     const { glasses } = await setup('Thursday at two with Alex');
     await glasses.do('tap');
     await glasses.say(12, 12);
-    expect(glasses.screen.split('\n')[0]).toBe('FREE  TOMORROW  2:00 PM');
+    expect(glasses.screen.split('\n')[0]).toBe('FREE  Tomorrow, 2:00 PM');
     expect(glasses.screen).toContain('Tap: invite Alex, 30 min');
   });
 
@@ -193,7 +201,7 @@ describe('the main loop', () => {
     const { glasses, c, state } = await setup();
     await c.askText('Friday at 11');
     expect(state.asks).toEqual([{ audio: false, text: 'Friday at 11' }]);
-    expect(glasses.screen.split('\n')[0]).toBe('BUSY  FRI DEC 4  11:00 AM');
+    expect(glasses.screen.split('\n')[0]).toBe('BUSY  Fri Dec 4, 11:00 AM');
     expect(glasses.micLog).toEqual([]);
   });
 });
@@ -222,7 +230,7 @@ describe('when things go wrong', () => {
     const { glasses, state } = await setup('Thursday at two');
     await glasses.do('tap');
     await glasses.say(12, 12);
-    expect(glasses.screen).toContain('FREE  TOMORROW  2:00 PM');
+    expect(glasses.screen).toContain('FREE  Tomorrow, 2:00 PM');
     // Someone else books 2:00 PM before the wearer taps.
     const two = DateTime.fromObject({ year: 2026, month: 12, day: 3, hour: 14 }, { zone: TZ });
     await state.cal.createEvent({ id: 'other', title: 'Walk-in', description: '', start: two, end: two.plus({ minutes: 30 }), tz: TZ, guest: alex });
@@ -231,7 +239,7 @@ describe('when things go wrong', () => {
     const lines = glasses.screen.split('\n');
     expect(lines[0]).toBe('JUST TAKEN');
     expect(lines[1]).toBe('Walk-in until 2:30 PM');
-    expect(lines[2]).toBe('> TOMORROW  2:30 PM');
+    expect(lines[2]).toBe('> 2:30 PM   30 min later');
   });
 
   it('no microphone: points to the phone and closes the mic', async () => {
@@ -259,9 +267,9 @@ describe('when things go wrong', () => {
     await glasses.do('tap');
     await glasses.say(12, 12);
     expect(state.asks).toHaveLength(1);
-    expect(glasses.screen).toContain('BUSY  TOMORROW  3:00 PM');
+    expect(glasses.screen).toContain('BUSY  Tomorrow, 3:00 PM');
     await vi.advanceTimersByTimeAsync(3000);
-    expect(glasses.screen).toContain('BUSY  TOMORROW  3:00 PM'); // the mic watchdog does not fire later
+    expect(glasses.screen).toContain('BUSY  Tomorrow, 3:00 PM'); // the mic watchdog does not fire later
   });
 
   it('no guest: will not start a countdown', async () => {
@@ -318,7 +326,7 @@ describe('connecting', () => {
     state.session = { ok: true, calendarMode: 'google', connected: false, speech: true, pairCode: 'K7M2QX', pairUrl: 'http://localhost:8787/pair' };
     const c = new Controller(glasses, backend, () => ({ contacts: [sam], guestIndex: 0, hostName: '' }), {}, TZ);
     await c.start();
-    expect(glasses.screen).toContain('Code: K7M2QX');
+    expect(glasses.screen).toContain('Code:  K7M2QX');
     await glasses.do('tap'); // nothing to do yet
     expect(c.current.kind).toBe('connect');
 

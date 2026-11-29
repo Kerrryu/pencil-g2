@@ -10,7 +10,7 @@
 import type { ApiError, AskOk, AskResponse, BookResponse, Contact, SessionInfo } from '../shared/types.ts';
 import { PhraseRecorder, toBase64 } from './audio.ts';
 import type { Glasses, Input } from './glasses.ts';
-import { renderLens, wrap, type View } from './lens.ts';
+import { bookedStrip, renderScreen, screenLines, wrap, type Screen, type View } from './lens.ts';
 
 export interface Settings {
   contacts: Contact[];
@@ -26,8 +26,8 @@ export interface Backend {
 }
 
 export interface ControllerHooks {
-  /** Called with the exact text now on the lens. */
-  onLens?(text: string): void;
+  /** Called with exactly what is now on the lens. */
+  onLens?(screen: Screen): void;
   onLog?(line: string): void;
   onSession?(info: SessionInfo | null): void;
 }
@@ -91,12 +91,12 @@ export class Controller {
   }
 
   private async paint(): Promise<void> {
-    const text = renderLens(this.view);
-    this.hooks.onLens?.(text);
+    const screen = renderScreen(this.view, this.tz);
+    this.hooks.onLens?.(screen);
     // Visible in the simulator's console log, so a script can read the lens as text.
-    if (import.meta.env?.DEV) console.debug(`[lens:${this.view.kind}] ${text.replace(/\n/g, ' | ')}`);
+    if (import.meta.env?.DEV) console.debug(`[lens:${this.view.kind}] ${screenLines(screen).join(' | ')}`);
     try {
-      await this.glasses.show(text);
+      await this.glasses.show(screen);
     } catch (e) {
       this.log(`Lens update failed: ${(e as Error).message}`);
     }
@@ -291,19 +291,29 @@ export class Controller {
     // One tap books, but the wearer gets a short window to take it back
     // before anything is written or emailed.
     this.pending = { ask, index };
-    let secondsLeft = CONFIRM_SECONDS;
-    await this.set({ kind: 'confirm', option, guest, durationMin: ask.durationMin, secondsLeft });
+    // The bar shrinks twice a second; the number changes once a second.
+    const steps = CONFIRM_SECONDS * 2;
+    let left = steps;
+    const view = (): View => ({
+      kind: 'confirm',
+      option,
+      guest,
+      durationMin: ask.durationMin,
+      secondsLeft: Math.ceil(left / 2),
+      left: left / steps,
+    });
+    await this.set(view());
     const mine = this.epoch;
     this.countdown = setInterval(() => {
       if (mine !== this.epoch) return;
-      secondsLeft--;
-      if (secondsLeft > 0) {
-        this.view = { kind: 'confirm', option, guest, durationMin: ask.durationMin, secondsLeft };
+      left--;
+      if (left > 0) {
+        this.view = view();
         void this.paint();
       } else {
         void this.send(ask, index);
       }
-    }, 1000);
+    }, 500);
   }
 
   private async send(ask: AskOk, index: number): Promise<void> {
@@ -322,7 +332,8 @@ export class Controller {
     if (!r.ok) return this.fail(r);
     if (r.status === 'taken') {
       this.log(`${option.label} was taken since it was shown. Offering new times.`);
-      const next: AskOk = { ...ask, status: 'busy', conflict: r.conflict, options: r.options };
+      // The day outline is from before the slot filled up, so it is dropped.
+      const next: AskOk = { ...ask, status: 'busy', conflict: r.conflict, options: r.options, day: undefined };
       return this.set({ kind: 'result', ask: next, index: 0, taken: true }, RESULT_TIMEOUT_MS);
     }
     this.log(
@@ -330,6 +341,9 @@ export class Controller {
         ? `Booked ${r.label} with ${guest.name} in the sample calendar (no email sent).`
         : `Invite sent to ${guest.email} for ${r.label}${r.alreadyExisted ? ' (already existed)' : ''}.`,
     );
-    await this.set({ kind: 'booked', label: r.label, guest, durationMin: ask.durationMin, demo: r.demo }, NOTICE_TIMEOUT_MS);
+    await this.set(
+      { kind: 'booked', start: option.start, guest, durationMin: ask.durationMin, demo: r.demo, strip: bookedStrip(ask, option, this.tz) },
+      NOTICE_TIMEOUT_MS,
+    );
   }
 }
