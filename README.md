@@ -17,6 +17,14 @@ Tap: invite Sam, 30 min
 
 *Captured from the official Even Hub simulator, running on the built-in sample calendar.*
 
+## Demo video
+
+[**Watch the 97-second walkthrough**](docs/pencil-demo.mp4) (`docs/pencil-demo.mp4`).
+
+It is one uncut take of the app running in the official Even Hub simulator, driven by a script, with captions added afterwards. It shows a busy answer with alternatives, swiping between them, a cancelled countdown, a booking, the booked slot reading as busy straight afterwards, and a request with a length and a guest name.
+
+The recording uses the built-in sample calendar and the typed box on the phone page, because the machine it was recorded on has no microphone and no Google account connected. The lens labels this itself (`sample calendar`, `sample, no email`).
+
 ## Why glasses
 
 Agreeing a time in person normally means one of you pulls out a phone, unlocks it, opens a calendar and scrolls, while the other waits. With Pencil you keep looking at the person. The answer is one glance, and the booking is one tap.
@@ -158,7 +166,7 @@ Checked so far:
 - Microphone capture, end-of-phrase detection and the upload to the speech service, checked in a browser with a recorded sound as the microphone and a stand-in speech service.
 - The production build and the `.ehpk` package build cleanly.
 
-Not yet confirmed, and what the demo video is for: a real voice through the simulator's microphone, a real speech service, and a real Google calendar with a real invite arriving.
+Not yet confirmed: a real voice through the simulator's microphone, a real speech service, and a real Google calendar with a real invite arriving. The demo video does not show these either; it runs on the sample calendar with typed input.
 
 Known limits:
 
