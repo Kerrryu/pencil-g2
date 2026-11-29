@@ -14,54 +14,83 @@
         <h1>Pencil</h1>
         <span id="status" class="pill">Starting</span>
       </header>
-      <p class="lede">Someone suggests a time. Tap, repeat it, and see if you are free. One more tap sends the invite.</p>
 
-      <section aria-labelledby="lens-h">
+      <!-- What you use every time: the lens, its controls, and the typed fallback. -->
+      <section class="stage" aria-labelledby="lens-h">
         <h2 id="lens-h">On your glasses</h2>
-        <pre id="lens" class="lens" aria-live="polite"></pre>
-        <div class="row" id="remote">
+        <div id="lens" class="lens" role="status" aria-live="polite">
+          <div class="l-head"></div>
+          <div class="l-tag"></div>
+          <div class="l-detail"></div>
+          <canvas class="l-strip" width="544" height="40" aria-hidden="true"></canvas>
+          <div class="l-row" data-row="0"></div>
+          <div class="l-row" data-row="1"></div>
+          <div class="l-row" data-row="2"></div>
+          <div class="l-rule"></div>
+          <div class="l-foot"></div>
+        </div>
+        <div class="remote" id="remote">
           <button type="button" data-input="up" aria-label="Swipe up">Up</button>
           <button type="button" data-input="tap" class="primary">Tap</button>
           <button type="button" data-input="down" aria-label="Swipe down">Down</button>
         </div>
+        <form id="type-form" class="ask">
+          <label for="type-text">Or type a time</label>
+          <div class="row">
+            <input id="type-text" type="text" placeholder="e.g. Thursday at 3" autocomplete="off" />
+            <button type="submit">Check</button>
+          </div>
+        </form>
         <p class="hint" id="mode-hint"></p>
       </section>
 
-      <section aria-labelledby="cal-h">
-        <h2 id="cal-h">Calendar</h2>
-        <div id="cal"></div>
-      </section>
+      <!-- Setup: three steps, each folded away once it is done. -->
+      <section aria-labelledby="setup-h">
+        <h2 id="setup-h">Setup</h2>
 
-      <section aria-labelledby="type-h">
-        <h2 id="type-h">Type a time instead</h2>
-        <form id="type-form" class="row">
-          <input id="type-text" type="text" placeholder="Thursday at 3" autocomplete="off" aria-label="Day and time" />
-          <button type="submit">Check</button>
-        </form>
-        <p class="hint">For a noisy room, or when speech is not set up.</p>
-      </section>
+        <details class="step" id="step-cal">
+          <summary>
+            <span class="tick" aria-hidden="true"></span>
+            <span class="what">Calendar</span>
+            <span class="state" id="cal-state"></span>
+          </summary>
+          <div class="body" id="cal"></div>
+        </details>
 
-      <section aria-labelledby="guest-h">
-        <h2 id="guest-h">Guests</h2>
-        <p class="hint">The selected guest gets the invite. Say a first name ("Thursday at three with Alex") to pick someone else.</p>
-        <ul id="guests" class="guests"></ul>
-        <form id="guest-form" class="stack">
-          <div class="row">
-            <input id="guest-name" type="text" placeholder="Name" autocomplete="off" required aria-label="Guest name" />
-            <input id="guest-email" type="email" placeholder="Email" autocomplete="off" required aria-label="Guest email" />
+        <details class="step" id="step-guests">
+          <summary>
+            <span class="tick" aria-hidden="true"></span>
+            <span class="what">Guests</span>
+            <span class="state" id="guest-state"></span>
+          </summary>
+          <div class="body">
+            <p class="hint">The highlighted guest gets the invite. Say a first name ("Thursday at three with Alex") to pick someone else.</p>
+            <ul id="guests" class="chips"></ul>
+            <form id="guest-form" class="row">
+              <input id="guest-name" type="text" placeholder="Name" autocomplete="off" required aria-label="Guest name" />
+              <input id="guest-email" type="email" placeholder="Email" autocomplete="off" required aria-label="Guest email" />
+              <button type="submit">Add</button>
+            </form>
+            <label class="stack" for="host-name">
+              <span>Your name, for the invite title (optional)</span>
+              <input id="host-name" type="text" autocomplete="off" placeholder="e.g. Jordan" />
+            </label>
           </div>
-          <button type="submit">Add guest</button>
-        </form>
-        <label class="stack" for="host-name">
-          <span>Your name (used in the invite title)</span>
-          <input id="host-name" type="text" autocomplete="off" placeholder="Optional" />
-        </label>
+        </details>
+
+        <div class="step" id="step-try">
+          <div class="line">
+            <span class="tick" aria-hidden="true"></span>
+            <span class="what">Try it</span>
+            <span class="state" id="try-state"></span>
+          </div>
+        </div>
       </section>
 
-      <section aria-labelledby="log-h">
-        <h2 id="log-h">Activity</h2>
+      <details class="activity">
+        <summary>Activity</summary>
         <ol id="log" class="log"></ol>
-      </section>
+      </details>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

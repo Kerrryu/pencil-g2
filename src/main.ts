@@ -3,11 +3,14 @@ import type { ApiError, Contact, SessionInfo } from '../shared/types.ts';
 import { Api, API_URL } from './api.ts';
 import { Controller, type Backend, type Settings } from './controller.ts';
 import { connectGlasses, type Glasses, type Input } from './glasses.ts';
-import { renderLens } from './lens.ts';
+import { renderScreen, type Screen } from './lens.ts';
+import { drawStrip } from './strip.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const TOKEN_KEY = 'pencil.token';
 const SETTINGS_KEY = 'pencil.settings';
+const TRIED_KEY = 'pencil.tried';
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -25,6 +28,30 @@ function log(line: string): void {
   const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   list.prepend(el('li', {}, `${time}  ${line}`));
   while (list.children.length > 12) list.lastElementChild?.remove();
+}
+
+/** Draws a screen into the on-page mirror of the lens, zone by zone. */
+function mirror(screen: Screen): void {
+  const lens = $('lens');
+  const set = (cls: string, text: string) => (lens.querySelector<HTMLElement>(cls)!.textContent = text);
+  set('.l-head', screen.head);
+  set('.l-tag', screen.tag);
+  set('.l-detail', screen.detail);
+  set('.l-foot', screen.foot);
+  lens.querySelectorAll<HTMLElement>('.l-row').forEach((row, i) => {
+    row.textContent = screen.rows[i]?.text ?? '';
+    row.classList.toggle('on', Boolean(screen.rows[i]?.on));
+  });
+  const g = lens.querySelector<HTMLCanvasElement>('.l-strip')!.getContext('2d');
+  if (g) drawStrip(g, screen.strip, 0, '#5fe08a');
+}
+
+/** Marks a setup step as done or not, with a one-line state beside it. */
+function step(id: string, done: boolean, state: string, open?: boolean): void {
+  const node = $(id);
+  node.classList.toggle('done', done);
+  node.querySelector<HTMLElement>('.state')!.textContent = state;
+  if (open !== undefined && node instanceof HTMLDetailsElement) node.open = open;
 }
 
 function validEmail(s: string): boolean {
@@ -51,7 +78,7 @@ async function loadSettings(glasses: Glasses): Promise<Settings> {
 }
 
 async function boot(): Promise<void> {
-  $('lens').textContent = renderLens({ kind: 'loading' });
+  mirror(renderScreen({ kind: 'loading' }, TZ));
   const glasses = await connectGlasses();
   const settings = await loadSettings(glasses);
   const saveSettings = () => glasses.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -76,8 +103,18 @@ async function boot(): Promise<void> {
     book: (req) => api.book(req),
   };
 
-  const controller = new Controller(glasses, backend, () => settings, {
-    onLens: (text) => ($('lens').textContent = text),
+  let tried = (await glasses.getItem(TRIED_KEY)) === '1';
+  const renderTry = () => step('step-try', tried, tried ? 'Done' : 'Type a time above, or tap and speak');
+
+  const controller: Controller = new Controller(glasses, backend, () => settings, {
+    onLens: (screen) => {
+      mirror(screen);
+      if (!tried && controller?.current.kind === 'result') {
+        tried = true;
+        void glasses.setItem(TRIED_KEY, '1');
+        renderTry();
+      }
+    },
     onLog: log,
     onSession: renderCalendar,
   });
@@ -90,12 +127,14 @@ async function boot(): Promise<void> {
     if (!info) {
       status.textContent = 'Offline';
       status.className = 'pill warn';
+      step('step-cal', false, 'Backend not reachable', true);
       card.append(el('p', { className: 'hint' }, `Cannot reach the Pencil backend at ${API_URL}. Start it with "npm run dev".`));
       return;
     }
     if (info.calendarMode === 'demo') {
       status.textContent = 'Sample calendar';
       status.className = 'pill warn';
+      step('step-cal', true, 'Built-in sample calendar');
       card.append(
         el('p', {}, 'Using the built-in sample calendar.'),
         el('p', { className: 'hint' }, 'Nothing is read from a real calendar and no invite email is sent. Add Google credentials to .env to use your own calendar.'),
@@ -105,6 +144,7 @@ async function boot(): Promise<void> {
     if (info.connected) {
       status.textContent = 'Calendar connected';
       status.className = 'pill ok';
+      step('step-cal', true, info.email ?? 'Google Calendar');
       const off = el('button', { type: 'button', className: 'link' }, 'Disconnect');
       off.addEventListener('click', async () => {
         await api.disconnect();
@@ -117,6 +157,7 @@ async function boot(): Promise<void> {
     }
     status.textContent = 'Not connected';
     status.className = 'pill warn';
+    step('step-cal', false, 'Not connected', true);
     const copy = el('button', { type: 'button', className: 'link' }, 'Copy link');
     copy.addEventListener('click', async () => {
       try {
@@ -142,18 +183,18 @@ async function boot(): Promise<void> {
   function renderGuests(): void {
     const list = $('guests');
     list.replaceChildren();
-    if (settings.contacts.length === 0) {
-      list.append(el('li', {}, el('span', { className: 'hint' }, 'No guests yet. Add the person you meet most.')));
-      return;
-    }
+    const names = settings.contacts.map((c) => c.name.split(/\s+/)[0]).join(', ');
+    // Open by itself only while there is nobody to invite.
+    step('step-guests', settings.contacts.length > 0, names || 'Add who you meet', settings.contacts.length === 0 ? true : undefined);
     settings.contacts.forEach((c, i) => {
       const radio = el('input', { type: 'radio', name: 'guest', checked: i === settings.guestIndex });
       radio.addEventListener('change', async () => {
         settings.guestIndex = i;
         await saveSettings();
+        renderGuests();
         await controller.settingsChanged();
       });
-      const remove = el('button', { type: 'button', className: 'link' }, 'Remove');
+      const remove = el('button', { type: 'button', title: 'Remove' }, '\u00d7');
       remove.setAttribute('aria-label', `Remove ${c.name}`);
       remove.addEventListener('click', async () => {
         settings.contacts.splice(i, 1);
@@ -163,7 +204,12 @@ async function boot(): Promise<void> {
         await controller.settingsChanged();
       });
       list.append(
-        el('li', {}, el('label', {}, radio, el('span', { className: 'who' }, c.name, el('small', {}, c.email))), remove),
+        el(
+          'li',
+          { className: i === settings.guestIndex ? 'on' : '' },
+          el('label', {}, radio, el('span', { className: 'who' }, c.name, el('small', {}, c.email))),
+          remove,
+        ),
       );
     });
   }
@@ -210,6 +256,7 @@ async function boot(): Promise<void> {
       : 'Browser preview (no glasses found). Use these buttons, or Enter and the arrow keys.';
 
   renderGuests();
+  renderTry();
   log(glasses.kind === 'even' ? 'Glasses bridge ready.' : 'Running as a browser preview.');
   await controller.start();
 

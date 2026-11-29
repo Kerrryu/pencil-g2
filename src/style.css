@@ -11,43 +11,86 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
-main { max-width: 34rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
+main { max-width: 34rem; margin: 0 auto; padding: 0.75rem 1rem 3rem; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-h1 { font-size: 1.5rem; margin: 0.25rem 0; letter-spacing: 0.01em; }
-h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim); margin: 0 0 0.6rem; font-weight: 600; }
-.lede { color: var(--dim); margin: 0.25rem 0 1rem; }
-section { background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.9rem; margin-top: 0.8rem; }
+h1 { font-size: 1.35rem; margin: 0.25rem 0; letter-spacing: 0.01em; }
+h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim); margin: 0 0 0.6rem; font-weight: 600; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.9rem; margin-top: 0.7rem; }
 .pill { font-size: 0.8rem; padding: 0.2rem 0.6rem; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
 .pill.ok { color: var(--green); border-color: #2c5a3c; }
 .pill.warn { color: var(--warn); border-color: #5a4424; }
 
-/* Mirror of the 576x288 lens: same 2:1 shape, green on black. */
+/*
+ * Mirror of the 576x288 lens: same 2:1 shape and the same zones, placed by
+ * percentage so it matches at any width. Bright and dim text as on the lens.
+ */
 .lens {
-  margin: 0; aspect-ratio: 2 / 1; width: 100%; overflow: hidden;
-  background: #000; color: var(--green); border: 1px solid #1d2b22; border-radius: 0.5rem;
-  padding: 0.7rem 0.8rem; font: 500 clamp(0.72rem, 3.6vw, 1.05rem) / 1.42 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  white-space: pre; text-shadow: 0 0 6px rgba(95, 224, 138, 0.45);
+  position: relative; container-type: inline-size; aspect-ratio: 2 / 1; width: 100%; overflow: hidden;
+  background: #000; border: 1px solid #1d2b22; border-radius: 0.5rem;
+  color: var(--green); font-weight: 400; text-shadow: 0 0 6px rgba(95, 224, 138, 0.35);
 }
-.row { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.lens > div { position: absolute; left: 2.78%; right: 1.4%; white-space: pre; overflow: hidden; font-size: 3.2vw; font-size: 4.1cqw; line-height: 1.25; }
+.lens .l-head { top: 2.1%; right: 30%; }
+.lens .l-tag { top: 2.1%; left: 72.2%; opacity: 0.4; }
+.lens .l-detail { top: 14.6%; opacity: 0.6; }
+.lens .l-strip { position: absolute; left: 2.78%; top: 26.4%; width: 94.44%; height: auto; opacity: 0.95; }
+.lens .l-row { opacity: 0.55; }
+.lens .l-row.on { opacity: 1; }
+.lens .l-row[data-row='0'] { top: 43.1%; }
+.lens .l-row[data-row='1'] { top: 54.2%; }
+.lens .l-row[data-row='2'] { top: 65.3%; }
+.lens .l-rule { top: 82%; height: 0; border-top: 1px solid var(--green); opacity: 0.45; }
+.lens .l-foot { top: 85.4%; opacity: 0.8; }
+
+.remote { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 0.5rem; margin-top: 0.6rem; }
+.ask { margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.ask label { display: block; font-size: 0.85rem; color: var(--dim); }
+.row { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
 .row > * { flex: 1; min-width: 0; }
-#type-form button { flex: 0 0 auto; padding-inline: 1.2rem; }
-.stack { display: grid; gap: 0.4rem; margin-top: 0.6rem; }
+.row > button { flex: 0 0 auto; padding-inline: 1.1rem; }
+.stack { display: grid; gap: 0.4rem; margin-top: 0.8rem; }
 .stack > span { font-size: 0.85rem; color: var(--dim); }
 .hint { font-size: 0.85rem; color: var(--dim); margin: 0.5rem 0 0; }
 input, button { font: inherit; border-radius: 0.5rem; padding: 0.6rem 0.7rem; min-height: 2.75rem; }
 input { background: #0d120f; color: var(--text); border: 1px solid var(--line); width: 100%; }
-input:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+input::placeholder { color: #5f6d64; font-style: italic; }
+input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 button { background: #1b241f; color: var(--text); border: 1px solid var(--line); cursor: pointer; }
 button.primary { background: var(--green); color: var(--green-ink); border-color: var(--green); font-weight: 600; }
 button.link { background: none; border: 0; color: var(--dim); padding: 0.3rem 0.5rem; min-height: 0; flex: 0 0 auto; text-decoration: underline; }
+
+/* Setup steps: a tick, a name, the current state, and the details folded underneath. */
+.step { border-top: 1px solid var(--line); }
+.step:first-of-type { border-top: 0; }
+.step summary, .step .line { display: flex; align-items: center; gap: 0.6rem; padding: 0.65rem 0; min-height: 2.75rem; }
+.step summary { cursor: pointer; list-style: none; }
+.step summary::-webkit-details-marker { display: none; }
+.step summary::after { content: ''; flex: 0 0 auto; width: 0.5rem; height: 0.5rem; border-right: 2px solid var(--dim); border-bottom: 2px solid var(--dim); transform: rotate(45deg); margin: 0 0.3rem 0.2rem; }
+.step[open] summary::after { transform: rotate(-135deg); margin-bottom: -0.2rem; }
+.step .tick { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 2px solid var(--line); position: relative; }
+.step.done .tick { background: var(--green); border-color: var(--green); }
+.step.done .tick::after { content: ''; position: absolute; left: 0.3rem; top: 0.08rem; width: 0.3rem; height: 0.6rem; border-right: 2px solid var(--green-ink); border-bottom: 2px solid var(--green-ink); transform: rotate(45deg); }
+.step .what { font-weight: 600; flex: 0 0 auto; }
+.step .state { flex: 1; min-width: 0; text-align: right; color: var(--dim); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step .body { padding: 0 0 0.9rem 1.85rem; }
+.step .body p:first-child { margin-top: 0; }
+
 .code { font: 700 2rem/1 ui-monospace, monospace; letter-spacing: 0.25em; color: var(--green); margin: 0.5rem 0; }
 .url { font-family: ui-monospace, monospace; word-break: break-all; color: var(--text); }
-.guests { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
-.guests li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 0.5rem; }
-.guests label { flex: 1; min-width: 0; display: flex; gap: 0.6rem; align-items: center; cursor: pointer; }
-.guests input[type='radio'] { width: 1.1rem; height: 1.1rem; min-height: 0; accent-color: var(--green); flex: 0 0 auto; padding: 0; }
-.guests .who { min-width: 0; }
-.guests .who small { display: block; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
-.log { margin: 0; padding-left: 1.2rem; font-size: 0.85rem; color: var(--dim); display: grid; gap: 0.25rem; }
-.log li:first-child { color: var(--text); }
 ol.steps { margin: 0.4rem 0 0; padding-left: 1.2rem; color: var(--dim); display: grid; gap: 0.3rem; }
+
+/* Guests as chips: the highlighted one is the default guest. */
+.chips { list-style: none; margin: 0.7rem 0 0.2rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips li { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 99px; background: #0d120f; max-width: 100%; }
+.chips li.on { border-color: var(--green); background: #10261a; }
+.chips label { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.2rem 0.45rem 0.8rem; cursor: pointer; min-width: 0; min-height: 2.5rem; }
+.chips input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+.chips label:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 99px; }
+.chips .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips .who small { color: var(--dim); margin-left: 0.4rem; }
+.chips button { background: none; border: 0; color: var(--dim); min-height: 2.5rem; padding: 0 0.8rem 0 0.4rem; font-size: 1.1rem; line-height: 1; }
+
+.activity { margin-top: 0.7rem; padding: 0 0.9rem; border: 1px solid var(--line); border-radius: 0.75rem; }
+.activity summary { cursor: pointer; padding: 0.7rem 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim); font-weight: 600; }
+.log { margin: 0 0 0.8rem; padding-left: 1.2rem; font-size: 0.85rem; color: var(--dim); display: grid; gap: 0.25rem; }
+.log li:first-child { color: var(--text); }
