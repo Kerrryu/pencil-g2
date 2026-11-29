@@ -5,23 +5,27 @@
 Built for *Heads Up: Even Realities Hackathon*, track **AI Assistants & Work** (Google Calendar, plus OpenAI or OpenRouter for speech).
 
 ```
-BUSY  THU DEC 3  3:00 PM
+BUSY  Thu Dec 3, 3:00 PM
 Supplier call until 4:00 PM
-> THU DEC 3  4:00 PM
-  THU DEC 3  2:30 PM
-  FRI DEC 4  3:00 PM
+                       _
+[##.......####.........####//...........]   <- your working day, 9 to 6
+9a          12p          3p           6p
+> 4:00 PM   1 hr later
+  2:30 PM   30 min earlier
+  Fri 3:00 PM   next day
+----------------------------------------
 Tap: invite Sam, 30 min
 ```
 
-![Four lens screens captured from the Even Hub simulator: ready, busy with alternatives, the three-second countdown, and booked](docs/lens-simulator.png)
+![Four lens screens captured from the Even Hub simulator: ready, busy with the day bar and alternatives, the three-second countdown, and booked](docs/lens-simulator.png)
 
 *Captured from the official Even Hub simulator, running on the built-in sample calendar.*
 
 ## Demo video
 
-[**Watch the 97-second walkthrough**](docs/pencil-demo.mp4) (`docs/pencil-demo.mp4`).
+[**Watch the 106-second walkthrough**](docs/pencil-demo.mp4) (`docs/pencil-demo.mp4`).
 
-It is one uncut take of the app running in the official Even Hub simulator, driven by a script, with captions added afterwards. It shows a busy answer with alternatives, swiping between them, a cancelled countdown, a booking, the booked slot reading as busy straight afterwards, and a request with a length and a guest name.
+It is one uncut take of the app running in the official Even Hub simulator, driven by a script, with captions added afterwards. It shows a busy answer with the day bar and alternatives, swiping between them, a cancelled countdown, a booking, the booked slot reading as busy straight afterwards, and a request with a length and a guest name.
 
 The recording uses the built-in sample calendar and the typed box on the phone page, because the machine it was recorded on has no microphone and no Google account connected. The lens labels this itself (`sample calendar`, `sample, no email`).
 
@@ -41,10 +45,10 @@ It is a read **and** a write:
 | You do | The lens shows |
 |---|---|
 | Tap | `LISTENING...` The microphone opens for one phrase. |
-| Say "Thursday at three" (it stops by itself when you pause, or tap again) | `FREE` or `BUSY`, what is in the way, and up to three times you could offer instead |
-| Swipe up or down | Moves the `>` cursor between the offered times |
-| Tap | `SENDING INVITE IN 3`, with the guest and the time. **Tap again to cancel**, and you are back on the list. |
-| Wait three seconds | `INVITE SENT` |
+| Say "Thursday at three" (it stops by itself when you pause, or tap again) | `FREE` or `BUSY`, what is in the way, a bar of your working day, and up to three times you could offer instead |
+| Swipe up or down | Moves between the offered times. The selected one is bright, and the day bar shows where it sits. |
+| Tap | `SENDING IN 3`, with the guest, the time and a shrinking bar. **Tap again to cancel**, and you are back on the list. |
+| Wait three seconds | `INVITE SENT`, with the new meeting filled in on the day bar |
 | Double tap | Back to the start. From the start screen, hands over to the glasses' own exit prompt. |
 
 Things you can say:
@@ -56,7 +60,17 @@ Things you can say:
 
 With no AM or PM, Pencil assumes working hours: "at three" is 3 PM, "at nine" is 9 AM.
 
-The phone page (the plugin's page inside the Even app) holds the settings: calendar sign-in, your guest list, and a box to type a time when the room is too loud to speak.
+### How a screen is laid out
+
+The lens has one font size and one colour, so every screen uses the same zones and tells them apart by position and brightness:
+
+- **Top line, bright:** the answer (`BUSY  Thu Dec 3, 3:00 PM`).
+- **Second line, dim:** the context (what is in the way, or what was heard).
+- **The day bar:** your working hours as one strip. Filled blocks are busy, the mark on top is the time you asked for, and the hatched block is the choice the cursor is on.
+- **Up to three rows:** the choices, each with how it differs from what was asked ("1 hr later", "next day"). The selected row is bright, the others dim.
+- **Bottom line, under a rule:** what a tap will do.
+
+The phone page (the plugin's page inside the Even app) has a live mirror of the lens with a box to type a time when the room is too loud to speak, and below it the setup as three steps that fold away once done: calendar, guests, first try.
 
 ## Try it in two minutes, with no accounts
 
@@ -136,9 +150,10 @@ The backend has to be reachable from the phone over HTTPS. Deploy it, set `PUBLI
 | File | Job |
 |---|---|
 | `src/controller.ts` | The state machine: what a tap or swipe does on each screen |
-| `src/lens.ts` | Every lens screen as a pure function, kept to 7 lines of 36 ASCII characters |
+| `src/lens.ts` | Every lens screen as a pure function from app state to zones of ASCII text, each within its width |
+| `src/strip.ts` | Draws the day bar, for the lens and for the mirror on the phone |
 | `src/audio.ts` | Collects microphone frames, detects the end of the phrase, writes a WAV |
-| `src/glasses.ts` | Even Hub SDK calls; falls back to a keyboard preview in a plain browser |
+| `src/glasses.ts` | Even Hub SDK calls and the lens layout; falls back to a keyboard preview in a plain browser |
 | `server/parse.ts` | Spoken phrase to a start time, length and guest |
 | `server/slots.ts` | Free or busy, and the nearest alternatives within working hours |
 | `server/pencil.ts` | `ask` (read) and `book` (write), independent of HTTP and of the calendar |
@@ -146,23 +161,23 @@ The backend has to be reachable from the phone over HTTPS. Deploy it, set `PUBLI
 | `server/calendar.ts` | Calendar interface and the labelled sample calendar |
 | `server/app.ts` | HTTP routes, pairing codes, error handling |
 
-The lens uses one full-screen text container updated in place with `textContainerUpgrade`, so screens change without flicker.
+The lens page is built once: seven text containers for the zones, a two-pixel bordered container for the rule, and two image containers side by side for the day bar (one lens image can be at most 288 pixels wide). After that only the zones that changed are sent, with `textContainerUpgrade` for text and brightness and `updateImageRawData` for the bar, so screens change without a rebuild.
 
 ## Tests
 
 ```bash
-npm test          # 147 tests
+npm test          # 159 tests
 npm run typecheck
 ```
 
-They cover spoken-time parsing (word and digit forms, time zones, "today" versus "next week"), slot finding, every lens screen against the display budget, the end-of-phrase detector, the full tap flow with fake glasses, and the HTTP API against a stand-in for Google, including pairing, idempotent booking and expired sign-ins.
+They cover spoken-time parsing (word and digit forms, time zones, "today" versus "next week"), slot finding, every lens screen against the width of its zones, the day bar's positions, the end-of-phrase detector, the full tap flow with fake glasses, and the HTTP API against a stand-in for Google, including pairing, idempotent booking and expired sign-ins.
 
 ## Status and limits
 
 Checked so far:
 
-- All 147 automated tests pass.
-- In the official Even Hub simulator (0.9.5), on the sample calendar: the lens screens render without wrapping, taps and swipes arrive, and the whole flow runs, from the question through the countdown, a cancel, a second pick and the booking.
+- All 159 automated tests pass.
+- In the official Even Hub simulator (0.9.5), on the sample calendar: the zones, brightness levels and day bar render as designed, taps and swipes arrive, and the whole flow runs, from the question through the countdown, a cancel, a second pick and the booking.
 - Microphone capture, end-of-phrase detection and the upload to the speech service, checked in a browser with a recorded sound as the microphone and a stand-in speech service.
 - The production build and the `.ehpk` package build cleanly.
 
@@ -175,7 +190,7 @@ Known limits:
 - Guests must already be on your list. Booking with a stranger needs a way to capture an email address, which this version does not attempt.
 - The app must be open on the glasses. Even Hub plugins cannot run in the background.
 - Speech accuracy in a noisy room is untested. The typed box on the phone page is the fallback.
-- Built and tested on the simulator, not on G2 hardware.
+- Built and tested on the simulator, not on G2 hardware. The layout relies on brightness levels and small images, which may look or perform differently on the real display; if the day bar fails to send, the text zones still carry the whole answer.
 
 ## What existed before the hackathon
 
